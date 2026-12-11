@@ -1,5 +1,7 @@
 # polydoc-mcp
 
+[![polydoc-mcp MCP server](https://glama.ai/mcp/servers/polydoc-tech/polydoc-mcp/badges/score.svg)](https://glama.ai/mcp/servers/polydoc-tech/polydoc-mcp)
+
 An [MCP](https://modelcontextprotocol.io) server for [PolyDoc](https://polydoc.tech), a REST API that converts HTML or URLs to **PDF**, captures **screenshots**, and generates EU-compliant **e-invoices** (Factur-X / ZUGFeRD hybrid PDF/A-3). It lets MCP clients (Claude Desktop, Claude Code, Cursor, and others) drive PolyDoc directly.
 
 PDF output can target **PDF/A** (archival) and **PDF/UA-1** (accessible, ISO 14289-1). Both are best-effort by default; set `verify` on either to validate the result with veraPDF and fail the request instead of returning a non-conforming file.
