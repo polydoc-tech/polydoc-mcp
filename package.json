@@ -1,7 +1,7 @@
 {
   "name": "polydoc-mcp",
-  "version": "0.1.10",
-  "description": "PolyDoc MCP server: HTML/URL to PDF, screenshots, and EU e-invoices, with best-effort PDF/A and PDF/UA output and an optional veraPDF verify step that fails non-conforming files.",
+  "version": "0.2.0",
+  "description": "PolyDoc MCP server: HTML/URL to PDF, screenshots, and EU e-invoices, with best-effort PDF/A and PDF/UA output and an optional veraPDF verify step that fails non-conforming files. With an admin key it also manages API keys.",
   "mcpName": "tech.polydoc/polydoc-mcp",
   "license": "MIT",
   "type": "module",

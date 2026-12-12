@@ -11,7 +11,16 @@ PDF output can target **PDF/A** (archival) and **PDF/UA-1** (accessible, ISO 142
 - **`polydoc_html_to_pdf`** - HTML, URL, or saved template to PDF (layout, margins, page format, page ranges, bookmarks, tagged PDFs, PDF/A and PDF/UA conformance).
 - **`polydoc_screenshot`** - HTML, URL, or template to PNG / JPEG / WebP, with viewport and device-pixel-ratio control. Returns an inline image preview when small enough.
 - **`polydoc_generate_einvoice`** - Factur-X or ZUGFeRD hybrid PDF/A-3 from structured invoice data, profiles `basic`, `en16931` and `extended`.
-- **`polydoc_test_credentials`** - verify the configured API key with a minimal sandbox render (never draws production quota).
+- **`polydoc_test_credentials`** - verify each configured key: the API key with a minimal sandbox render (never draws production quota), the admin key by listing the keys.
+
+With an admin key, four more tools manage the account's API keys, for example one key per client project:
+
+- **`polydoc_list_api_keys`** - every key of the account with its metadata, never its secret.
+- **`polydoc_create_api_key`** - create a standard key. See [New keys](#new-keys) for where the key goes.
+- **`polydoc_update_api_key`** - rename, disable or enable a standard key created through the API.
+- **`polydoc_delete_api_key`** - delete a standard key created through the API. It stops working at once.
+
+An admin key cannot convert, and it cannot change keys made in the dashboard or other admin keys. Key types, limits and errors: [API keys guide](https://docs.polydoc.tech/guides/api-keys/).
 
 Content can come from a **URL**, an inline **HTML** string, or a saved **template** (with Liquid `templateData`). Downloads are written to a local directory and the file path is returned; you can also deliver to your **cloud storage** (presigned URL) or a **webhook**.
 
@@ -23,13 +32,15 @@ Requires Node.js >= 20.15. Published to npm, so clients can run it with `npx`:
 npx -y polydoc-mcp
 ```
 
-The server is configured entirely through environment variables (see below).
+The server is configured entirely through environment variables (see below). It refuses to start without a key, with an admin key in `POLYDOC_API_KEY`, or with a standard key in `POLYDOC_ADMIN_API_KEY`.
 
 ## Configuration
 
 | Variable | Required | Default | Description |
 |---|---|---|---|
-| `POLYDOC_API_KEY` | yes | - | API key from [dashboard.polydoc.tech](https://dashboard.polydoc.tech). |
+| `POLYDOC_API_KEY` | one of the two | - | Standard API key (starts with `api_`) from [dashboard.polydoc.tech](https://dashboard.polydoc.tech). Enables the conversion tools. |
+| `POLYDOC_ADMIN_API_KEY` | one of the two | - | Admin key (starts with `pd_admin_`) from the dashboard. Enables the API key tools. |
+| `POLYDOC_NEW_KEY_DELIVERY` | no | `file` | Where `polydoc_create_api_key` puts a new key: `file` or `inline`. See [New keys](#new-keys). |
 | `POLYDOC_SANDBOX` | no | `false` | Default sandbox mode (watermarked, rate-limited). A tool call can override per request. |
 | `POLYDOC_BASE_URL` | no | `https://api.polydoc.tech` | Override for self-hosted or staging. |
 | `POLYDOC_OUTPUT_DIR` | no | OS temp dir + `/polydoc` | Where downloads are written. Output never escapes this folder. |
@@ -71,6 +82,15 @@ Add to `~/.cursor/mcp.json` (or a project `.cursor/mcp.json`) using the same `mc
 - **Cloud storage**: set `delivery: "cloudStorage"` and `presignedUrl`. The upload URL is returned.
 - **Webhook**: set `delivery: "webhook"` and a `webhook` object (`{ url, async?, method?, headers? }`).
 
+## New keys
+
+PolyDoc shows a new key only once, in the answer that creates it. `POLYDOC_NEW_KEY_DELIVERY` decides where the server puts it. A tool argument cannot change it, so a prompt cannot ask for the key.
+
+- **`file`** (default): the key is written to a new file in `POLYDOC_OUTPUT_DIR/keys/`, named after the label and the key id. On Linux and macOS the folder is readable only by the user running the server (`0700`), the file too (`0600`). The folder holds a `.gitignore` that ignores everything in it. An existing file is never overwritten, and no key is created when the output folder is writable by other users or `keys` is a link. The tool result holds the file's path, not the key, so the key does not enter the model's context. Move the key to a secret manager and delete the file: the default output folder is under the OS temp directory, which the system may clear.
+- **`inline`**: the key is in the tool result, for agents without a filesystem you can reach. The model then sees the key, and a prompt injection in a page or document it reads could tell it to send the key elsewhere. Use it only where nothing untrusted reaches the model. If the MCP client stops waiting before PolyDoc answers (some clients stop after 60 seconds), an inline key is lost, while a `file` key still reaches its file.
+
+Keep the admin key out of client projects and shared configs: anyone holding it can list your keys and create, disable or delete the keys made through the API.
+
 ## PDF/A and PDF/UA
 
 `polydoc_html_to_pdf` takes two conformance targets inside `pdfOptions`:
@@ -104,6 +124,7 @@ Worked tool inputs for each angle live in [`examples/`](./examples): a branded P
 - `yarn typecheck` - tsc over `src/` and `test/`
 - `yarn test` - unit tests (request builder, output jail, tool handlers) and an in-memory MCP round-trip
 - `POLYDOC_API_KEY=your-key yarn test:integration` - live smoke tests against the sandbox
+- `POLYDOC_ADMIN_API_KEY=your-admin-key yarn test:integration` - also a live key round trip: it creates, disables and deletes one standard key, and the account gets at most one notice email
 
 Run the built server directly for a quick check:
 

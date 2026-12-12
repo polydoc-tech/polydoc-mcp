@@ -7,13 +7,13 @@ import {
   type PolyDocParams,
 } from '../polydoc/buildRequestBody.js'
 import type { ConvertFn, ConvertResult } from '../polydoc/client.js'
-import type { Config } from '../polydoc/config.js'
+import type { StandardConfig } from '../polydoc/config.js'
 import { PolyDocApiError, PolyDocTimeoutError, UserInputError } from '../polydoc/errors.js'
 import { SCREENSHOT_INLINE_MAX_BYTES, type WriteFileFn } from '../polydoc/output.js'
 import type { ConversionInput } from '../schema.js'
 
 export interface ConversionDeps {
-  config: Config
+  config: StandardConfig
   convert: ConvertFn
   writeFile: WriteFileFn
 }
@@ -80,7 +80,7 @@ export function inputToParams(
   return params
 }
 
-function errorResult(message: string): CallToolResult {
+export function errorResult(message: string): CallToolResult {
   return { content: [{ type: 'text', text: message }], isError: true }
 }
 
@@ -184,18 +184,21 @@ export async function runConversion(
   }
 }
 
-export interface TestCredentialsResult {
+export interface CredentialCheck {
+  /** The environment variable that holds the checked key. */
+  variable: 'POLYDOC_API_KEY' | 'POLYDOC_ADMIN_API_KEY'
   ok: boolean
   status: number
   message: string
 }
 
 /**
- * The credential test: a minimal screenshot forced to
- * sandbox so it never draws production quota. Reports validity rather than
- * throwing, so an invalid key is a normal (non-error) result.
+ * Check the standard key with a minimal screenshot forced to sandbox, so it never
+ * draws production quota. Reports validity rather than throwing, so an invalid
+ * key is a normal result.
  */
-export async function runTestCredentials(deps: ConversionDeps): Promise<CallToolResult> {
+export async function checkStandardKey(deps: ConversionDeps): Promise<CredentialCheck> {
+  const variable = 'POLYDOC_API_KEY'
   const request = buildRequestBody({
     operation: 'screenshot',
     sourceType: 'html',
@@ -204,28 +207,23 @@ export async function runTestCredentials(deps: ConversionDeps): Promise<CallTool
     delivery: { mode: 'download' },
   })
 
-  const reply = (r: TestCredentialsResult): CallToolResult => ({
-    content: [{ type: 'text', text: r.message }],
-    structuredContent: { ...r },
-  })
-
   try {
     await deps.convert(request, {
       apiKey: deps.config.apiKey,
       baseUrl: deps.config.baseUrl,
       sandbox: true,
     })
-    return reply({ ok: true, status: 200, message: 'PolyDoc credentials valid; the API key was accepted.' })
+    return { variable, ok: true, status: 200, message: 'The API key in POLYDOC_API_KEY was accepted.' }
   } catch (err) {
     if (err instanceof PolyDocTimeoutError) {
-      return reply({ ok: false, status: 0, message: err.message })
+      return { variable, ok: false, status: 0, message: err.message }
     }
     if (err instanceof PolyDocApiError) {
       const message =
         err.status === 401
           ? 'PolyDoc API key rejected (401). Check the key set in POLYDOC_API_KEY.'
-          : `Credential check failed (${err.status}): ${err.message}`
-      return reply({ ok: false, status: err.status, message })
+          : `Credential check of POLYDOC_API_KEY failed (${err.status}): ${err.message}`
+      return { variable, ok: false, status: err.status, message }
     }
     throw err
   }

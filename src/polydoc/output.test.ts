@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import os from 'node:os'
 import path from 'node:path'
-import { mkdtemp, readFile, rm } from 'node:fs/promises'
-import { jailPath, writeBinaryFile } from './output.js'
+import { chmod, mkdir, mkdtemp, readFile, rm, stat, symlink } from 'node:fs/promises'
+import { jailPath, prepareKeysDir, writeBinaryFile, writeKeyFile } from './output.js'
 import { UserInputError } from './errors.js'
 
 describe('jailPath', () => {
@@ -52,6 +52,61 @@ describe('writeBinaryFile', () => {
       ).rejects.toThrow(UserInputError)
     } finally {
       await rm(dir, { recursive: true, force: true })
+    }
+  })
+})
+
+describe.skipIf(process.platform === 'win32')('key files', () => {
+  it('makes an owner-only keys folder with a .gitignore that ignores everything', async () => {
+    const root = await mkdtemp(path.join(os.tmpdir(), 'polydoc-keys-'))
+    try {
+      const dir = await prepareKeysDir(root)
+      expect(dir).toBe(path.join(root, 'keys'))
+      expect((await stat(dir)).mode & 0o777).toBe(0o700)
+      expect(await readFile(path.join(dir, '.gitignore'), 'utf8')).toBe('*\n')
+      // A second call keeps the folder and its .gitignore.
+      await prepareKeysDir(root)
+    } finally {
+      await rm(root, { recursive: true, force: true })
+    }
+  })
+
+  it('refuses an output folder others can write to', async () => {
+    const root = await mkdtemp(path.join(os.tmpdir(), 'polydoc-keys-'))
+    try {
+      await chmod(root, 0o777)
+      await expect(prepareKeysDir(root)).rejects.toThrow(/writable by nobody else/)
+    } finally {
+      await rm(root, { recursive: true, force: true })
+    }
+  })
+
+  it('refuses a keys folder that is a link', async () => {
+    const root = await mkdtemp(path.join(os.tmpdir(), 'polydoc-keys-'))
+    try {
+      await mkdir(path.join(root, 'elsewhere'))
+      await symlink(path.join(root, 'elsewhere'), path.join(root, 'keys'))
+      await expect(prepareKeysDir(root)).rejects.toThrow(/not a link/)
+    } finally {
+      await rm(root, { recursive: true, force: true })
+    }
+  })
+
+  it('writes a key readable only by its owner and never overwrites a file', async () => {
+    const root = await mkdtemp(path.join(os.tmpdir(), 'polydoc-keys-'))
+    try {
+      const dir = await prepareKeysDir(root)
+      const file = await writeKeyFile(dir, 'acme-1.key', 'api_secret')
+      expect(file).toBe(path.join(dir, 'acme-1.key'))
+      expect((await stat(file)).mode & 0o777).toBe(0o600)
+      expect(await readFile(file, 'utf8')).toBe('api_secret\n')
+
+      await expect(writeKeyFile(dir, 'acme-1.key', 'api_other')).rejects.toMatchObject({
+        code: 'EEXIST',
+      })
+      expect(await readFile(file, 'utf8')).toBe('api_secret\n')
+    } finally {
+      await rm(root, { recursive: true, force: true })
     }
   })
 })

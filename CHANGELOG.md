@@ -4,6 +4,21 @@ This file starts at 0.1.10. The changes of earlier versions are in the git histo
 the version tags (https://github.com/polydoc-tech/polydoc-mcp/tags). 0.1.0 is on npm without
 a tag. Dates are the npm publish date, in UTC.
 
+## 0.2.0 - 2026-12-12
+
+- API key tools, registered when `POLYDOC_ADMIN_API_KEY` holds an admin key:
+  `polydoc_list_api_keys`, `polydoc_create_api_key`, `polydoc_update_api_key` and
+  `polydoc_delete_api_key`. They create standard keys and rename, disable, enable or delete
+  the standard keys created through the API.
+- A new key goes to an owner-only file under `POLYDOC_OUTPUT_DIR/keys` by default, and the
+  tool result holds only its path. `POLYDOC_NEW_KEY_DELIVERY=inline` returns the key in the
+  result instead.
+- `POLYDOC_API_KEY` is no longer required on its own: set it, `POLYDOC_ADMIN_API_KEY`, or
+  both. The conversion tools register only with `POLYDOC_API_KEY`. The server refuses to
+  start when an admin key is in `POLYDOC_API_KEY` or a standard key in
+  `POLYDOC_ADMIN_API_KEY`.
+- `polydoc_test_credentials` checks each configured key and lists the results in `checks`.
+
 ## 0.1.10 - 2026-11-03
 
 - `polydoc_generate_einvoice` accepts `typeCode` (BT-3), `precedingInvoiceReference`

@@ -8,21 +8,27 @@
     "url": "https://github.com/polydoc-tech/polydoc-mcp",
     "source": "github"
   },
-  "version": "0.1.10",
+  "version": "0.2.0",
   "packages": [
     {
       "registryType": "npm",
       "registryBaseUrl": "https://registry.npmjs.org",
       "identifier": "polydoc-mcp",
-      "version": "0.1.10",
+      "version": "0.2.0",
       "transport": {
         "type": "stdio"
       },
       "environmentVariables": [
         {
           "name": "POLYDOC_API_KEY",
-          "description": "API key from dashboard.polydoc.tech.",
-          "isRequired": true,
+          "description": "Standard API key from dashboard.polydoc.tech, for the conversion tools. Set this, POLYDOC_ADMIN_API_KEY, or both.",
+          "isRequired": false,
+          "isSecret": true
+        },
+        {
+          "name": "POLYDOC_ADMIN_API_KEY",
+          "description": "Admin key (starts with pd_admin_) from dashboard.polydoc.tech, for the API key tools. Admin keys cannot convert.",
+          "isRequired": false,
           "isSecret": true
         },
         {
@@ -38,6 +44,11 @@
         {
           "name": "POLYDOC_OUTPUT_DIR",
           "description": "Directory downloads are written to. Defaults to the OS temp dir + /polydoc.",
+          "isRequired": false
+        },
+        {
+          "name": "POLYDOC_NEW_KEY_DELIVERY",
+          "description": "How a new API key is handed over: file (default; an owner-only file under POLYDOC_OUTPUT_DIR/keys, the result has only its path) or inline (the key is in the tool result).",
           "isRequired": false
         }
       ]
