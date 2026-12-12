@@ -2,6 +2,7 @@ import { readFile } from 'node:fs/promises'
 import { describe, expect, it } from 'vitest'
 import { convert } from '../src/polydoc/client.js'
 import { buildRequestBody, type PolyDocParams } from '../src/polydoc/buildRequestBody.js'
+import { apiKeySchema, createdApiKeySchema, keyRequest } from '../src/polydoc/keys.js'
 
 // Live smoke test against the real PolyDoc API. Skipped unless POLYDOC_API_KEY is
 // set; always uses sandbox so it draws sandbox quota, never production. Requests
@@ -168,5 +169,48 @@ describe.skipIf(!API_KEY)('PolyDoc live API (sandbox)', () => {
       delivery: dl,
     })
     expect(res.kind).toBe('binary')
+  })
+})
+
+// Live key round trip. Skipped unless POLYDOC_ADMIN_API_KEY is set. It creates one
+// standard key, disables it and deletes it; the create and the delete send the
+// account at most one notice email, as the API limits those to one an hour.
+const ADMIN_KEY = process.env.POLYDOC_ADMIN_API_KEY
+
+describe.skipIf(!ADMIN_KEY)('PolyDoc live key API', () => {
+  const opts = { apiKey: ADMIN_KEY!, baseUrl: BASE }
+
+  it('creates, lists, disables and deletes a standard key', async () => {
+    const label = `mcp-smoke-${Date.now()}`
+    const answer = (await keyRequest(
+      { method: 'POST', path: '/api-keys', body: { label } },
+      opts
+    )) as { id: string }
+    try {
+      const created = createdApiKeySchema.parse(answer)
+      expect(created).toMatchObject({ label, type: 'standard', disabled: false })
+      expect(created.token.startsWith('api_')).toBe(true)
+
+      const listed = apiKeySchema
+        .array()
+        .parse(await keyRequest({ method: 'GET', path: '/api-keys' }, opts))
+      const mine = listed.find((k) => k.id === created.id)
+      expect(mine).toBeDefined()
+      expect(mine).not.toHaveProperty('token')
+
+      const disabled = apiKeySchema.parse(
+        await keyRequest(
+          { method: 'PATCH', path: `/api-keys/${created.id}`, body: { disabled: true } },
+          opts
+        )
+      )
+      expect(disabled.disabled).toBe(true)
+    } finally {
+      await keyRequest({ method: 'DELETE', path: `/api-keys/${answer.id}` }, opts)
+    }
+
+    await expect(
+      keyRequest({ method: 'DELETE', path: `/api-keys/${answer.id}` }, opts)
+    ).rejects.toMatchObject({ status: 404 })
   })
 })

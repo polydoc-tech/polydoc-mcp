@@ -1,14 +1,42 @@
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
-import type { ConversionDeps } from './shared.js'
+import type { ConvertFn } from '../polydoc/client.js'
+import type { Config } from '../polydoc/config.js'
+import type { KeyRequestFn } from '../polydoc/keys.js'
+import type { WriteFileFn } from '../polydoc/output.js'
 import { registerHtmlToPdf } from './htmlToPdf.js'
 import { registerScreenshot } from './screenshot.js'
 import { registerGenerateEinvoice } from './generateEinvoice.js'
+import { registerApiKeyTools, type KeyDeps } from './apiKeys.js'
 import { registerTestCredentials } from './testCredentials.js'
+import type { ConversionDeps } from './shared.js'
 
-/** Register every PolyDoc tool on the server with the given dependencies. */
-export function registerAllTools(server: McpServer, deps: ConversionDeps): void {
-  registerHtmlToPdf(server, deps)
-  registerScreenshot(server, deps)
-  registerGenerateEinvoice(server, deps)
-  registerTestCredentials(server, deps)
+export interface ServerDeps {
+  config: Config
+  convert: ConvertFn
+  writeFile: WriteFileFn
+  keyRequest: KeyRequestFn
+}
+
+/**
+ * Register the conversion tools when a standard key is configured, the key tools
+ * when an admin key is, and the credential test always.
+ */
+export function registerAllTools(server: McpServer, deps: ServerDeps): void {
+  const { apiKey, adminApiKey } = deps.config
+
+  let conversion: ConversionDeps | undefined
+  if (apiKey) {
+    conversion = { config: { ...deps.config, apiKey }, convert: deps.convert, writeFile: deps.writeFile }
+    registerHtmlToPdf(server, conversion)
+    registerScreenshot(server, conversion)
+    registerGenerateEinvoice(server, conversion)
+  }
+
+  let keys: KeyDeps | undefined
+  if (adminApiKey) {
+    keys = { config: { ...deps.config, adminApiKey }, keyRequest: deps.keyRequest }
+    registerApiKeyTools(server, keys)
+  }
+
+  registerTestCredentials(server, { conversion, keys })
 }

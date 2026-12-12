@@ -5,14 +5,14 @@ import { mkdtemp, readFile, rm } from 'node:fs/promises'
 import {
   inputToParams,
   runConversion,
-  runTestCredentials,
+  checkStandardKey,
   type ConversionDeps,
 } from './shared.js'
 import { writeBinaryFile } from '../polydoc/output.js'
 import { PolyDocApiError } from '../polydoc/errors.js'
 import type { ConvertOptions, ConvertResult } from '../polydoc/client.js'
 import type { PolyDocRequest } from '../polydoc/buildRequestBody.js'
-import type { Config } from '../polydoc/config.js'
+import type { StandardConfig } from '../polydoc/config.js'
 
 let outputDir: string
 
@@ -24,8 +24,14 @@ afterEach(async () => {
   await rm(outputDir, { recursive: true, force: true })
 })
 
-function config(): Config {
-  return { apiKey: 'test-key', baseUrl: 'https://api.example', sandbox: false, outputDir }
+function config(): StandardConfig {
+  return {
+    apiKey: 'test-key',
+    baseUrl: 'https://api.example',
+    sandbox: false,
+    outputDir,
+    newKeyDelivery: 'file',
+  }
 }
 
 interface Capture {
@@ -189,22 +195,17 @@ describe('runConversion (errors)', () => {
   })
 })
 
-describe('runTestCredentials', () => {
+describe('checkStandardKey', () => {
   it('reports ok and forces sandbox', async () => {
     const cap: Capture = {}
-    const res = await runTestCredentials(deps(pdfBinary, cap))
+    const check = await checkStandardKey(deps(pdfBinary, cap))
     expect(cap.opts?.sandbox).toBe(true)
-    const sc = res.structuredContent as Record<string, unknown>
-    expect(sc.ok).toBe(true)
-    expect(sc.status).toBe(200)
-    expect(res.isError).toBeFalsy()
+    expect(check).toMatchObject({ variable: 'POLYDOC_API_KEY', ok: true, status: 200 })
   })
 
-  it('reports a rejected key as ok:false (not an error result)', async () => {
-    const res = await runTestCredentials(deps(new PolyDocApiError(401, 'unauthorized')))
-    const sc = res.structuredContent as Record<string, unknown>
-    expect(sc.ok).toBe(false)
-    expect(sc.status).toBe(401)
-    expect(res.isError).toBeFalsy()
+  it('reports a rejected key as ok:false (not an error)', async () => {
+    const check = await checkStandardKey(deps(new PolyDocApiError(401, 'unauthorized')))
+    expect(check).toMatchObject({ ok: false, status: 401 })
+    expect(check.message).toContain('POLYDOC_API_KEY')
   })
 })

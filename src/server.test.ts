@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import os from 'node:os'
 import path from 'node:path'
-import { mkdtemp, rm } from 'node:fs/promises'
+import { mkdir, mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises'
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js'
@@ -9,6 +9,8 @@ import { registerAllTools } from './tools/register.js'
 import { writeBinaryFile } from './polydoc/output.js'
 import type { ConvertFn } from './polydoc/client.js'
 import type { Config } from './polydoc/config.js'
+import type { KeyRequest, KeyRequestFn } from './polydoc/keys.js'
+import { PolyDocApiError, PolyDocTimeoutError } from './polydoc/errors.js'
 
 // A full MCP round-trip through the real SDK over an in-memory transport: this
 // exercises schema registration, zod input validation, and the
@@ -35,15 +37,25 @@ const fakeConvert: ConvertFn = async (request) => ({
   creditUsed: '1',
 })
 
-async function connect(convert: ConvertFn = fakeConvert): Promise<Client> {
+const noKeyApi: KeyRequestFn = async () => {
+  throw new Error('no key API in this test')
+}
+
+async function connect(
+  convert: ConvertFn = fakeConvert,
+  overrides: Partial<Config> = {},
+  keyRequest: KeyRequestFn = noKeyApi
+): Promise<Client> {
   const server = new McpServer({ name: 'polydoc-mcp', version: 'test' })
   const config: Config = {
     apiKey: 'k',
     baseUrl: 'https://api.example',
     sandbox: false,
     outputDir,
+    newKeyDelivery: 'file',
+    ...overrides,
   }
-  registerAllTools(server, { config, convert, writeFile: writeBinaryFile })
+  registerAllTools(server, { config, convert, writeFile: writeBinaryFile, keyRequest })
 
   const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair()
   const client = new Client({ name: 'test-client', version: 'test' })
@@ -468,6 +480,245 @@ describe('PolyDoc MCP server (in-memory round-trip)', () => {
     const sc = res.structuredContent as Record<string, unknown>
     expect(sc.ok).toBe(true)
     expect(sc.status).toBe(200)
+    await client.close()
+  })
+})
+
+const KEY_ID = '8f6d2c1e-4b7a-4c39-9e51-2a7f0b3d6c84'
+const ADMIN_ID = '0c1a9e37-6f2d-4e8b-b5a4-91d3c7e2f610'
+const SECRET = 'api_eyJsecret-that-must-not-leak'
+
+function apiKey(overrides: Record<string, unknown> = {}) {
+  return {
+    id: KEY_ID,
+    label: 'client acme',
+    type: 'standard',
+    preview: 'api_eyJ...leak',
+    disabled: false,
+    createdAt: '2026-12-12T09:30:00.000Z',
+    lastUsedAt: null,
+    createdByKeyId: ADMIN_ID,
+    ...overrides,
+  }
+}
+
+/** Stands in for the key endpoints and records every request. */
+function fakeKeyApi(requests: KeyRequest[] = []): KeyRequestFn {
+  return async (request, opts) => {
+    expect(opts.apiKey).toBe('pd_admin_k')
+    requests.push(request)
+    if (request.method === 'GET') return [apiKey()]
+    if (request.method === 'POST') return { ...apiKey({ label: request.body!.label }), token: SECRET }
+    return apiKey(request.body)
+  }
+}
+
+const adminOnly: Partial<Config> = { apiKey: undefined, adminApiKey: 'pd_admin_k' }
+
+function text(res: Awaited<ReturnType<Client['callTool']>>): string {
+  return (res.content as Array<{ text?: string }>).map((c) => c.text ?? '').join(' ')
+}
+
+describe('API key tools', () => {
+  it('registers the key tools only with an admin key, and the conversion tools only with a standard key', async () => {
+    const names = async (overrides: Partial<Config>) => {
+      const client = await connect(fakeConvert, overrides, fakeKeyApi())
+      const { tools } = await client.listTools()
+      await client.close()
+      return tools.map((t) => t.name).sort()
+    }
+    expect(await names(adminOnly)).toEqual([
+      'polydoc_create_api_key',
+      'polydoc_delete_api_key',
+      'polydoc_list_api_keys',
+      'polydoc_test_credentials',
+      'polydoc_update_api_key',
+    ])
+    expect(await names({ adminApiKey: 'pd_admin_k' })).toHaveLength(8)
+    expect(await names({})).not.toContain('polydoc_list_api_keys')
+  })
+
+  it('marks update and delete destructive and every key tool closed-world', async () => {
+    const client = await connect(fakeConvert, adminOnly, fakeKeyApi())
+    const { tools } = await client.listTools()
+    const hints = Object.fromEntries(tools.map((t) => [t.name, t.annotations]))
+    for (const name of ['polydoc_update_api_key', 'polydoc_delete_api_key']) {
+      expect(hints[name]).toMatchObject({ destructiveHint: true, readOnlyHint: false })
+    }
+    expect(hints.polydoc_list_api_keys).toMatchObject({ readOnlyHint: true })
+    expect(hints.polydoc_create_api_key).toMatchObject({ destructiveHint: false, idempotentHint: false })
+    for (const name of Object.keys(hints).filter((n) => n.includes('api_key'))) {
+      expect(hints[name]?.openWorldHint).toBe(false)
+    }
+    await client.close()
+  })
+
+  it('creates a key into an owner-only file and keeps the secret out of the result', async () => {
+    const requests: KeyRequest[] = []
+    const client = await connect(fakeConvert, adminOnly, fakeKeyApi(requests))
+    const res = await client.callTool({
+      name: 'polydoc_create_api_key',
+      arguments: { label: 'client acme' },
+    })
+
+    expect(res.isError).toBeFalsy()
+    expect(requests).toEqual([{ method: 'POST', path: '/api-keys', body: { label: 'client acme' } }])
+    expect(JSON.stringify(res)).not.toContain(SECRET)
+    const sc = res.structuredContent as Record<string, unknown>
+    const file = path.join(outputDir, 'keys', `client_acme-${KEY_ID}.key`)
+    expect(sc).toMatchObject({ delivery: 'file', filePath: file, key: { id: KEY_ID } })
+    expect(await readFile(file, 'utf8')).toBe(`${SECRET}\n`)
+    if (process.platform !== 'win32') expect((await stat(file)).mode & 0o777).toBe(0o600)
+    await client.close()
+  })
+
+  it('never overwrites a file, and names the created key so it can be deleted', async () => {
+    const client = await connect(fakeConvert, adminOnly, fakeKeyApi())
+    const file = path.join(outputDir, 'keys', `client_acme-${KEY_ID}.key`)
+    await mkdir(path.dirname(file), { recursive: true })
+    await writeFile(file, 'older\n')
+
+    const res = await client.callTool({
+      name: 'polydoc_create_api_key',
+      arguments: { label: 'client acme' },
+    })
+
+    expect(res.isError).toBe(true)
+    expect(text(res)).toContain(`polydoc_delete_api_key and id ${KEY_ID}`)
+    expect(JSON.stringify(res)).not.toContain(SECRET)
+    expect(await readFile(file, 'utf8')).toBe('older\n')
+    await client.close()
+  })
+
+  it('creates no key when the keys folder cannot be made', async () => {
+    const requests: KeyRequest[] = []
+    const blocked = path.join(outputDir, 'not-a-folder')
+    await writeFile(blocked, '')
+    const client = await connect(fakeConvert, { ...adminOnly, outputDir: blocked }, fakeKeyApi(requests))
+
+    const res = await client.callTool({
+      name: 'polydoc_create_api_key',
+      arguments: { label: 'client acme' },
+    })
+
+    expect(res.isError).toBe(true)
+    expect(requests).toEqual([])
+    await client.close()
+  })
+
+  it('says a key may exist when the create gets no answer or an unknown one', async () => {
+    const answers: Array<() => unknown> = [
+      () => {
+        throw new PolyDocTimeoutError(120_000)
+      },
+      () => ({ id: KEY_ID, token: SECRET }),
+    ]
+    for (const answer of answers) {
+      const client = await connect(fakeConvert, adminOnly, async () => answer())
+      const res = await client.callTool({
+        name: 'polydoc_create_api_key',
+        arguments: { label: 'client acme' },
+      })
+      expect(res.isError).toBe(true)
+      expect(text(res)).toContain('may have been created anyway')
+      expect(JSON.stringify(res)).not.toContain(SECRET)
+      await client.close()
+    }
+  })
+
+  it('returns the secret only when the installer chose inline delivery', async () => {
+    const client = await connect(
+      fakeConvert,
+      { ...adminOnly, newKeyDelivery: 'inline' },
+      fakeKeyApi()
+    )
+    const res = await client.callTool({
+      name: 'polydoc_create_api_key',
+      arguments: { label: 'client acme' },
+    })
+
+    expect(res.structuredContent).toMatchObject({ delivery: 'inline', token: SECRET })
+    await expect(stat(path.join(outputDir, 'keys'))).rejects.toMatchObject({ code: 'ENOENT' })
+    await client.close()
+  })
+
+  it('accepts no delivery argument from the caller', async () => {
+    const client = await connect(fakeConvert, adminOnly, fakeKeyApi())
+    const { tools } = await client.listTools()
+    const create = tools.find((t) => t.name === 'polydoc_create_api_key')!
+    expect(Object.keys(create.inputSchema.properties ?? {})).toEqual(['label'])
+    await client.close()
+  })
+
+  it('lists keys, and updates and deletes by id', async () => {
+    const requests: KeyRequest[] = []
+    const client = await connect(fakeConvert, adminOnly, fakeKeyApi(requests))
+
+    const list = await client.callTool({ name: 'polydoc_list_api_keys', arguments: {} })
+    expect((list.structuredContent as { keys: unknown[] }).keys).toHaveLength(1)
+
+    const upd = await client.callTool({
+      name: 'polydoc_update_api_key',
+      arguments: { id: KEY_ID, disabled: true },
+    })
+    expect(upd.structuredContent).toMatchObject({ key: { disabled: true } })
+
+    await client.callTool({ name: 'polydoc_delete_api_key', arguments: { id: KEY_ID } })
+
+    expect(requests).toEqual([
+      { method: 'GET', path: '/api-keys' },
+      { method: 'PATCH', path: `/api-keys/${KEY_ID}`, body: { disabled: true } },
+      { method: 'DELETE', path: `/api-keys/${KEY_ID}` },
+    ])
+    await client.close()
+  })
+
+  it('refuses an empty update and an id that is not a key id before calling the API', async () => {
+    const requests: KeyRequest[] = []
+    const client = await connect(fakeConvert, adminOnly, fakeKeyApi(requests))
+
+    const empty = await client.callTool({ name: 'polydoc_update_api_key', arguments: { id: KEY_ID } })
+    expect(empty.isError).toBe(true)
+    expect(text(empty)).toContain('Give label, disabled or both.')
+
+    const badId = await client.callTool({ name: 'polydoc_delete_api_key', arguments: { id: '../x' } })
+    expect(badId.isError).toBe(true)
+
+    expect(requests).toEqual([])
+    await client.close()
+  })
+
+  it("passes the API's refusal on as an error result", async () => {
+    const client = await connect(fakeConvert, adminOnly, async () => {
+      throw new PolyDocApiError(403, 'Manage this key in the dashboard.')
+    })
+    const res = await client.callTool({ name: 'polydoc_delete_api_key', arguments: { id: KEY_ID } })
+    expect(res.isError).toBe(true)
+    expect(text(res)).toBe('PolyDoc API error 403: Manage this key in the dashboard.')
+    await client.close()
+  })
+
+  it('checks each configured key in test_credentials', async () => {
+    const requests: KeyRequest[] = []
+    const client = await connect(fakeConvert, { adminApiKey: 'pd_admin_k' }, fakeKeyApi(requests))
+    const res = await client.callTool({ name: 'polydoc_test_credentials', arguments: {} })
+    const sc = res.structuredContent as { ok: boolean; checks: Array<{ variable: string; ok: boolean }> }
+    expect(sc.ok).toBe(true)
+    expect(sc.checks.map((c) => [c.variable, c.ok])).toEqual([
+      ['POLYDOC_API_KEY', true],
+      ['POLYDOC_ADMIN_API_KEY', true],
+    ])
+    expect(requests).toEqual([{ method: 'GET', path: '/api-keys' }])
+    await client.close()
+  })
+
+  it('reports a rejected admin key as not ok', async () => {
+    const client = await connect(fakeConvert, adminOnly, async () => {
+      throw new PolyDocApiError(401, 'Invalid API token.')
+    })
+    const res = await client.callTool({ name: 'polydoc_test_credentials', arguments: {} })
+    expect(res.structuredContent).toMatchObject({ ok: false, status: 401 })
+    expect(text(res)).toContain('POLYDOC_ADMIN_API_KEY')
     await client.close()
   })
 })
