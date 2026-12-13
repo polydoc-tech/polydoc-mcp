@@ -48,6 +48,17 @@ function collectViolations(obj: Record<string, unknown>): string | undefined {
   return messages.length > 0 ? messages.join('; ') : undefined
 }
 
+/** The gateway's 400 `details: [{ path, message }]` as `path: message; ...`, or undefined. */
+function formatValidationDetails(details: unknown): string | undefined {
+  if (!Array.isArray(details)) return undefined
+  const parts: string[] = []
+  for (const d of details) {
+    if (!isPlainObject(d) || typeof d.message !== 'string') continue
+    parts.push(typeof d.path === 'string' && d.path ? `${d.path}: ${d.message}` : d.message)
+  }
+  return parts.length > 0 ? parts.join('; ') : undefined
+}
+
 /**
  * Best-effort extraction of a human-readable message from a PolyDoc error body
  * that may arrive as bytes, a string, or already-parsed JSON. Prefers concrete
@@ -90,5 +101,8 @@ export function extractApiErrorMessage(payload: unknown): string | undefined {
       // fall through to the raw message string
     }
   }
-  return typeof message === 'string' ? message : undefined
+  const details = formatValidationDetails(value.details)
+  const base = typeof message === 'string' ? message : undefined
+  if (!details) return base
+  return base ? `${base} (${details})` : details
 }
