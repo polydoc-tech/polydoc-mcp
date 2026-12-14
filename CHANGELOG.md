@@ -4,6 +4,13 @@ This file starts at 0.1.10. The changes of earlier versions are in the git histo
 the version tags (https://github.com/polydoc-tech/polydoc-mcp/tags). 0.1.0 is on npm without
 a tag. Dates are the npm publish date, in UTC.
 
+## 0.2.1 - 2026-12-14
+
+- When the PolyDoc API rejects a request at validation, the error message now names each
+  failing field and the reason. A missing issue date ends in
+  `(eInvoice.invoice.issueDate: must have required property 'issueDate')`. Before, the
+  message said only "Request validation failed".
+
 ## 0.2.0 - 2026-12-12
 
 - API key tools, registered when `POLYDOC_ADMIN_API_KEY` holds an admin key:
