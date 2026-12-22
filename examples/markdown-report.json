@@ -1,0 +1,20 @@
+{
+  "tool": "polydoc_markdown_to_pdf",
+  "description": "Render a Markdown report to an archivable, tagged PDF (PDF/A-3b and PDF/UA-1), and have veraPDF fail the request if the file does not conform.",
+  "arguments": {
+    "markdown": "# Quarterly report\n\n## Summary\n\nRevenue grew **12%** over the last quarter. See [the details](#details) below.\n\n> Figures are unaudited.\n\n## Details\n\n| Plan | Customers |\n|:-----|----------:|\n| Free | 120 |\n| Pro | 30 |\n\n- [x] Close the books\n- [ ] Send the report\n\n```python\ndef total(lines):\n    return sum(l[\"qty\"] * l[\"price\"] for l in lines)\n```\n\nPrices exclude VAT.[^1]\n\n[^1]: VAT is listed per invoice.\n",
+    "title": "Quarterly report",
+    "lang": "en",
+    "pdfOptions": {
+      "format": "A4",
+      "pdfa": {
+        "level": "3b",
+        "verify": true
+      },
+      "pdfua": {
+        "verify": true
+      }
+    },
+    "filename": "report.pdf"
+  }
+}

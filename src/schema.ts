@@ -373,6 +373,26 @@ export const pdfInputShape = {
   ...commonExtrasShape,
 }
 
+// A BCP 47 tag as RFC 5646 section 2.1 shapes it: a 2 to 8 letter primary subtag, then
+// subtags of 1 to 8 letters or digits.
+const LANGUAGE_TAG = /^[A-Za-z]{2,8}(-[A-Za-z0-9]{1,8})*$/
+
+export const markdownInputShape = {
+  markdown: z.string().min(1).describe('The Markdown text to render.'),
+  title: z
+    .string()
+    .optional()
+    .describe('Document title, written to the PDF. Without it, the first "#" heading is used. PDF/UA needs one.'),
+  lang: z
+    .string()
+    .regex(LANGUAGE_TAG, 'must be a BCP 47 language tag, e.g. "en" or "de-CH"')
+    .optional()
+    .describe('Language of the text as a BCP 47 tag, e.g. "en" or "de-CH". Set it for PDF/UA; without it, PDF/UA output is marked "en".'),
+  pdfOptions: pdfOptionsSchema,
+  ...deliveryShape,
+  ...commonExtrasShape,
+}
+
 export const screenshotInputShape = {
   ...sourceShape,
   screenshotOptions: screenshotOptionsSchema,

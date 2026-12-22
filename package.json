@@ -1,7 +1,7 @@
 {
   "name": "polydoc-mcp",
-  "version": "0.2.1",
-  "description": "PolyDoc MCP server: HTML/URL to PDF, screenshots, and EU e-invoices, with best-effort PDF/A and PDF/UA output and an optional veraPDF verify step that fails non-conforming files. With an admin key it also manages API keys.",
+  "version": "0.3.0",
+  "description": "PolyDoc MCP server: HTML/URL and Markdown to PDF, screenshots, and EU e-invoices, with best-effort PDF/A and PDF/UA output and an optional veraPDF verify step that fails non-conforming files. With an admin key it also manages API keys.",
   "mcpName": "tech.polydoc/polydoc-mcp",
   "license": "MIT",
   "type": "module",
@@ -23,6 +23,7 @@
     "polydoc",
     "pdf",
     "html-to-pdf",
+    "markdown-to-pdf",
     "screenshot",
     "pdf-a",
     "pdf-ua",
@@ -60,9 +61,13 @@
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.29.0",
+    "highlight.js": "^11.13.0",
+    "markdown-it": "^14.3.4",
+    "markdown-it-footnote": "^4.1.0",
     "zod": "^4.4.3"
   },
   "devDependencies": {
+    "@types/markdown-it": "^14.2.0",
     "@types/node": "^25.9.1",
     "@typescript-eslint/eslint-plugin": "^7.18.0",
     "@typescript-eslint/parser": "^7.18.0",
