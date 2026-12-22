@@ -41,16 +41,36 @@ export function slugify(text: string): string {
 
 function headingIds(md: MarkdownIt): void {
   md.core.ruler.push('heading_ids', (state) => {
-    const seen = new Map<string, number>()
+    const suffix = new Map<string, number>()
+    const used = new Set<string>()
     const tokens = state.tokens
     for (let i = 0; i < tokens.length; i++) {
       if (tokens[i].type !== 'heading_open' || tokens[i].attrGet('id')) continue
       const base = slugify(plainText(tokens[i + 1]))
-      const count = seen.get(base) ?? 0
-      seen.set(base, count + 1)
-      tokens[i].attrSet('id', count === 0 ? base : `${base}-${count}`)
+      if (!base) continue
+      let n = suffix.get(base) ?? 0
+      let id = base
+      while (used.has(id)) id = `${base}-${++n}`
+      suffix.set(base, n)
+      used.add(id)
+      tokens[i].attrSet('id', id)
     }
   })
+}
+
+// GFM's extended autolink rule: trailing ?, !, ., ,, :, *, _ and ~ are not part of the
+// link, and neither is a closing parenthesis without a matching opening one.
+function trimAutolink(candidate: string): string {
+  let end = candidate
+  for (;;) {
+    if (/[?!.,:*_~]$/.test(end)) {
+      end = end.slice(0, -1)
+    } else if (end.endsWith(')') && end.split('(').length < end.split(')').length) {
+      end = end.slice(0, -1)
+    } else {
+      return end
+    }
+  }
 }
 
 const TASK_MARKER = /^\[([ xX])\][ \t]/
@@ -96,7 +116,7 @@ export function createMarkdown(): MarkdownIt {
     validate: (text, pos) => {
       const tail = text.slice(pos)
       const m = /^[\w-]+(\.[\w-]+)+[^\s<]*/.exec(tail)
-      return m ? m[0].length : 0
+      return m ? trimAutolink(m[0]).length : 0
     },
     normalize: (match) => {
       match.url = `https://${match.url}`
