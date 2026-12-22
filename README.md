@@ -9,6 +9,7 @@ PDF output can target **PDF/A** (archival) and **PDF/UA-1** (accessible, ISO 142
 ## Tools
 
 - **`polydoc_html_to_pdf`** - HTML, URL, or saved template to PDF (layout, margins, page format, page ranges, bookmarks, tagged PDFs, PDF/A and PDF/UA conformance).
+- **`polydoc_markdown_to_pdf`** - Markdown to PDF, with the same PDF options. See [Markdown](#markdown).
 - **`polydoc_screenshot`** - HTML, URL, or template to PNG / JPEG / WebP, with viewport and device-pixel-ratio control. Returns an inline image preview when small enough.
 - **`polydoc_generate_einvoice`** - Factur-X or ZUGFeRD hybrid PDF/A-3 from structured invoice data, profiles `basic`, `en16931` and `extended`.
 - **`polydoc_test_credentials`** - verify each configured key: the API key with a minimal sandbox render (never draws production quota), the admin key by listing the keys.
@@ -22,7 +23,7 @@ With an admin key, four more tools manage the account's API keys, for example on
 
 An admin key cannot convert, and it cannot change keys made in the dashboard or other admin keys. Key types, limits and errors: [API keys guide](https://docs.polydoc.tech/guides/api-keys/).
 
-Content can come from a **URL**, an inline **HTML** string, or a saved **template** (with Liquid `templateData`). Downloads are written to a local directory and the file path is returned; you can also deliver to your **cloud storage** (presigned URL) or a **webhook**.
+Content can come from a **URL**, an inline **HTML** string, a saved **template** (with Liquid `templateData`), or **Markdown** for `polydoc_markdown_to_pdf`. Downloads are written to a local directory and the file path is returned; you can also deliver to your **cloud storage** (presigned URL) or a **webhook**.
 
 ## Installation
 
@@ -93,7 +94,7 @@ Keep the admin key out of client projects and shared configs: anyone holding it 
 
 ## PDF/A and PDF/UA
 
-`polydoc_html_to_pdf` takes two conformance targets inside `pdfOptions`:
+`polydoc_html_to_pdf` and `polydoc_markdown_to_pdf` take two conformance targets inside `pdfOptions`:
 
 ```json
 {
@@ -108,13 +109,32 @@ Keep the admin key out of client projects and shared configs: anyone holding it 
 
 Without `verify`, output is best-effort: it targets the standard but the request still succeeds if the toolchain cannot satisfy every machine-checkable rule. With `verify: true`, veraPDF validates the result and a non-conforming file fails with **422** instead of being returned. Use it when a downstream system will reject a bad file anyway.
 
+## Markdown
+
+`polydoc_markdown_to_pdf` turns Markdown into an HTML document on your machine and sends that HTML to PolyDoc, so PolyDoc receives HTML, as with `polydoc_html_to_pdf`. It supports CommonMark with GitHub tables, task lists, strikethrough and autolinks, footnotes, links to headings (`[see below](#heading-text)`, with GitHub's heading ids), and code highlighting, in one theme. Raw HTML in the Markdown is kept, for example `<div style="break-after: page"></div>` for a page break. `title` sets the document title (default: the first `#` heading) and `lang` the language (a BCP 47 tag such as `de-CH`).
+
+The theme passes PDF/A-1b, 2b, 3b and PDF/UA-1 with `verify` for headings, lists, task lists, tables, code, footnotes, links and images with alt text (measured 2026-12-22 with PolyDoc's converter). These cases fail:
+
+| In the Markdown | Fails |
+|---|---|
+| Emoji | PDF/A 1b, 2b and 3b |
+| An image without alt text, `![](...)` | PDF/UA |
+| An image that cannot load, such as a relative path `![Logo](logo.png)` | PDF/UA and PDF/A-1b |
+| A PNG with transparency | PDF/A-1b |
+| A first heading that is not `#`, or a skipped heading level | PDF/UA |
+| A document longer than about 38 pages | can fail PDF/A-1b; use 2b or 3b |
+
+Images load only from `https://` URLs or `data:` URIs. For PDF/UA, set `title` and `lang`. veraPDF checks only part of PDF/UA: whether alt text and headings make sense needs a person.
+
+The HTML is larger than the Markdown, about 3 times for prose and 5 times for code-heavy text. On the Free plan the size limit applies to the HTML.
+
 ## Anything not in a tool's schema?
 
 Every conversion tool has an `advanced` object that is deep-merged into the request body, so any API capability not surfaced as a typed field (for example `pdf.watermark`, `pdf.encryption`, `render`, `request`) is still reachable. See the field reference at [docs.polydoc.tech](https://docs.polydoc.tech).
 
 ## Examples
 
-Worked tool inputs for each angle live in [`examples/`](./examples): a branded PDF from a template, a URL screenshot, and a ZUGFeRD / EN 16931 e-invoice.
+Worked tool inputs for each angle live in [`examples/`](./examples): a branded PDF from a template, a Markdown report as PDF/A-3b and PDF/UA-1, a URL screenshot, and a ZUGFeRD / EN 16931 e-invoice.
 
 ## Development
 
@@ -122,7 +142,7 @@ Worked tool inputs for each angle live in [`examples/`](./examples): a branded P
 - `yarn build` - compile to `dist/`
 - `yarn lint`
 - `yarn typecheck` - tsc over `src/` and `test/`
-- `yarn test` - unit tests (request builder, output jail, tool handlers) and an in-memory MCP round-trip
+- `yarn test` - unit tests (request builder, Markdown renderer, output jail, tool handlers) and an in-memory MCP round-trip
 - `POLYDOC_API_KEY=your-key yarn test:integration` - live smoke tests against the sandbox
 - `POLYDOC_ADMIN_API_KEY=your-admin-key yarn test:integration` - also a live key round trip: it creates, disables and deletes one standard key, and the account gets at most one notice email
 

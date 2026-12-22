@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { convert } from '../src/polydoc/client.js'
 import { buildRequestBody, type PolyDocParams } from '../src/polydoc/buildRequestBody.js'
 import { apiKeySchema, createdApiKeySchema, keyRequest } from '../src/polydoc/keys.js'
+import { markdownToHtml } from '../src/markdown/render.js'
 
 // Live smoke test against the real PolyDoc API. Skipped unless POLYDOC_API_KEY is
 // set; always uses sandbox so it draws sandbox quota, never production. Requests
@@ -121,6 +122,23 @@ describe.skipIf(!API_KEY)('PolyDoc live API (sandbox)', () => {
     })
     expect(res.kind).toBe('binary')
     if (res.kind === 'binary') expect(res.contentType).toContain('application/pdf')
+    await space()
+  })
+
+  it('the shipped Markdown example passes PDF/A-3b and PDF/UA-1 with verify', async () => {
+    const example = JSON.parse(
+      await readFile(new URL('../examples/markdown-report.json', import.meta.url), 'utf8')
+    ) as { arguments: { markdown: string; title: string; lang: string; pdfOptions: Record<string, unknown> } }
+    const { markdown, title, lang, pdfOptions } = example.arguments
+    const res = await run({
+      operation: 'pdf',
+      sourceType: 'html',
+      html: markdownToHtml(markdown, { title, lang }),
+      pdfOptions,
+      delivery: dl,
+    })
+    expect(res.kind).toBe('binary')
+    if (res.kind === 'binary') expect(Buffer.from(res.bytes.subarray(0, 5)).toString('latin1')).toBe('%PDF-')
     await space()
   })
 

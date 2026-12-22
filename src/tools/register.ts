@@ -4,6 +4,7 @@ import type { Config } from '../polydoc/config.js'
 import type { KeyRequestFn } from '../polydoc/keys.js'
 import type { WriteFileFn } from '../polydoc/output.js'
 import { registerHtmlToPdf } from './htmlToPdf.js'
+import { registerMarkdownToPdf } from './markdownToPdf.js'
 import { registerScreenshot } from './screenshot.js'
 import { registerGenerateEinvoice } from './generateEinvoice.js'
 import { registerApiKeyTools, type KeyDeps } from './apiKeys.js'
@@ -28,6 +29,7 @@ export function registerAllTools(server: McpServer, deps: ServerDeps): void {
   if (apiKey) {
     conversion = { config: { ...deps.config, apiKey }, convert: deps.convert, writeFile: deps.writeFile }
     registerHtmlToPdf(server, conversion)
+    registerMarkdownToPdf(server, conversion)
     registerScreenshot(server, conversion)
     registerGenerateEinvoice(server, conversion)
   }

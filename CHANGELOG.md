@@ -4,6 +4,15 @@ This file starts at 0.1.10. The changes of earlier versions are in the git histo
 the version tags (https://github.com/polydoc-tech/polydoc-mcp/tags). 0.1.0 is on npm without
 a tag. Dates are the npm publish date, in UTC.
 
+## 0.3.0 - 2026-12-22
+
+- New tool `polydoc_markdown_to_pdf`: Markdown to PDF with the same PDF options as
+  `polydoc_html_to_pdf`, including PDF/A, PDF/UA and `verify`. The server turns the Markdown into
+  HTML (CommonMark, GitHub tables, task lists, strikethrough and autolinks, footnotes, heading
+  links, code highlighting, one theme) and sends that HTML to PolyDoc. `title` and `lang` set the
+  document title and language. The README's "Markdown" section lists the cases that fail PDF/A or
+  PDF/UA.
+
 ## 0.2.1 - 2026-12-14
 
 - When the PolyDoc API rejects a request at validation, the error message now names each

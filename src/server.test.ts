@@ -64,13 +64,14 @@ async function connect(
 }
 
 describe('PolyDoc MCP server (in-memory round-trip)', () => {
-  it('advertises the four tools', async () => {
+  it('advertises the five tools', async () => {
     const client = await connect()
     const { tools } = await client.listTools()
     const names = tools.map((t) => t.name).sort()
     expect(names).toEqual([
       'polydoc_generate_einvoice',
       'polydoc_html_to_pdf',
+      'polydoc_markdown_to_pdf',
       'polydoc_screenshot',
       'polydoc_test_credentials',
     ])
@@ -87,6 +88,50 @@ describe('PolyDoc MCP server (in-memory round-trip)', () => {
     const sc = res.structuredContent as Record<string, unknown>
     expect(sc.delivery).toBe('download')
     expect(sc.filePath).toBe(path.join(outputDir, 'rt.pdf'))
+    await client.close()
+  })
+
+  it('runs markdown_to_pdf: sends the rendered HTML document with the PDF options', async () => {
+    const seen: Array<Record<string, unknown>> = []
+    const capture: ConvertFn = async (request, opts) => {
+      seen.push(request.body)
+      return fakeConvert(request, opts)
+    }
+    const client = await connect(capture)
+    const res = await client.callTool({
+      name: 'polydoc_markdown_to_pdf',
+      arguments: {
+        markdown: '# Report\n\n- [x] done\n',
+        lang: 'de-CH',
+        pdfOptions: { pdfua: { verify: true } },
+        filename: 'md.pdf',
+      },
+    })
+    expect(res.isError).toBeFalsy()
+    expect((res.structuredContent as Record<string, unknown>).filePath).toBe(path.join(outputDir, 'md.pdf'))
+    expect(seen).toHaveLength(1)
+    const source = seen[0].source as string
+    expect(source.startsWith('<!doctype html>')).toBe(true)
+    expect(source).toContain('<html lang="de-CH">')
+    expect(source).toContain('<title>Report</title>')
+    expect(source).toContain('<h1 id="report">Report</h1>')
+    expect(source).toContain('<input type="checkbox" disabled checked>')
+    expect(seen[0].pdf).toEqual({ pdfua: { verify: true } })
+    await client.close()
+  })
+
+  it('refuses markdown_to_pdf without Markdown or with a malformed language tag', async () => {
+    let calls = 0
+    const counting: ConvertFn = async (request, opts) => {
+      calls++
+      return fakeConvert(request, opts)
+    }
+    const client = await connect(counting)
+    for (const args of [{ markdown: '' }, { markdown: '# x', lang: 'en" onload="x' }]) {
+      const res = await client.callTool({ name: 'polydoc_markdown_to_pdf', arguments: args })
+      expect(res.isError).toBe(true)
+    }
+    expect(calls).toBe(0)
     await client.close()
   })
 
@@ -534,7 +579,7 @@ describe('API key tools', () => {
       'polydoc_test_credentials',
       'polydoc_update_api_key',
     ])
-    expect(await names({ adminApiKey: 'pd_admin_k' })).toHaveLength(8)
+    expect(await names({ adminApiKey: 'pd_admin_k' })).toHaveLength(9)
     expect(await names({})).not.toContain('polydoc_list_api_keys')
   })
 
