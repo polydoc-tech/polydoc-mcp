@@ -1,6 +1,6 @@
 {
   "name": "polydoc-mcp",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "description": "PolyDoc MCP server: HTML, URL and Markdown to PDF and screenshots, with best-effort PDF/A and PDF/UA output and an optional veraPDF check that fails non-conforming files. With an admin key it also manages API keys.",
   "mcpName": "tech.polydoc/polydoc-mcp",
   "license": "MIT",
