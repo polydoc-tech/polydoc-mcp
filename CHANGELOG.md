@@ -4,6 +4,13 @@ This file starts at 0.1.10. The changes of earlier versions are in the git histo
 the version tags (https://github.com/polydoc-tech/polydoc-mcp/tags). 0.1.0 is on npm without
 a tag. Dates are the npm publish date, in UTC.
 
+## 0.3.1 - 2026-12-31
+
+- No change to the tools or their behaviour. The package description, the npm keywords, the
+  README introduction and the MCP Registry entry now name HTML, URL and Markdown to PDF,
+  screenshots, PDF/A and PDF/UA. The README's setup section for Cursor is now headed
+  "Grok Build (formerly Cursor)".
+
 ## 0.3.0 - 2026-12-22
 
 - New tool `polydoc_markdown_to_pdf`: Markdown to PDF with the same PDF options as
