@@ -1304,10 +1304,10 @@ lightningcss@^1.33.0:
     lightningcss-win32-arm64-msvc "1.33.0"
     lightningcss-win32-x64-msvc "1.33.0"
 
-linkify-it@^5.0.4:
-  version "5.0.4"
-  resolved "https://registry.yarnpkg.com/linkify-it/-/linkify-it-5.0.4.tgz#a63a647abcbff071c2caaaa9051512bfd3faf851"
-  integrity sha512-LQa75vMl41qm+x6IfNJ36KR9eQwd+aKPJXe7CD1o2OWJvcWdSgN82g6uIO9JA4Z0z6jn5OLe70tcWUP/5OaLlg==
+linkify-it@^5.0.5:
+  version "5.0.5"
+  resolved "https://registry.yarnpkg.com/linkify-it/-/linkify-it-5.0.5.tgz#ed2bf66d51de93eea4087bbd99a7e593a8ba05ed"
+  integrity sha512-cZMwSM3dmTyx4LasHii3h0FVzDpdTNPnFSGMzYzi9NQYyl3uIUUb/WbqlJsRqILv7YYX7YrgwzxcRY/VIXTCkQ==
   dependencies:
     uc.micro "^2.0.0"
 
@@ -1331,18 +1331,18 @@ magic-string@^0.30.21:
     "@jridgewell/sourcemap-codec" "^1.5.5"
 
 markdown-it-footnote@^4.1.0:
-  version "4.1.0"
-  resolved "https://registry.yarnpkg.com/markdown-it-footnote/-/markdown-it-footnote-4.1.0.tgz#10cdb55cfa9202e3ffc46b227aa1a4e23fe165b8"
-  integrity sha512-k8Te+gc5NZgjTJvJQ9P26gGNaGD3YBmFdfJPdvvgLW5S4yoBAOH2FkLUzXkZQRLYi+5A+NnR2fCrv0w4Ozl4kQ==
+  version "4.2.0"
+  resolved "https://registry.yarnpkg.com/markdown-it-footnote/-/markdown-it-footnote-4.2.0.tgz#b4229a9a92f31553ee54a868e48cf8e6a7778462"
+  integrity sha512-2Tc0V5GZH8zee/jbSBDYVhGpaLzpU2YEjA6+FnRRV4uSmTphiJxRB7WyTPPqIpSqCVVA52/3XsBx2S7ZdPfEqQ==
 
 markdown-it@^14.3.4:
-  version "14.3.4"
-  resolved "https://registry.yarnpkg.com/markdown-it/-/markdown-it-14.3.4.tgz#df8d248b6b6947ab5da2c9f3c718c58bc6a2b0bb"
-  integrity sha512-vUEFS8bf/dNIJm63whqq0fMbyOBtNkzyaph7AGs3TD5Mv7NHxWNw6FnG7lpHozWUVlG4gHKnZSI9ldUPDaDPHw==
+  version "14.5.0"
+  resolved "https://registry.yarnpkg.com/markdown-it/-/markdown-it-14.5.0.tgz#6060876d3d53fa17e44f64f28270c420ec4fbd37"
+  integrity sha512-DaTE4V8FklYoFnYiMocYyV5RDAGU+SRrInH481PvKFCZD7txEFQAsLBBevPlF4ImeegKTdWoQnThKHOcm8xYVw==
   dependencies:
     argparse "^2.0.1"
     entities "^4.5.0"
-    linkify-it "^5.0.4"
+    linkify-it "^5.0.5"
     mdurl "^2.0.0"
     punycode.js "^2.3.1"
     uc.micro "^2.1.0"
